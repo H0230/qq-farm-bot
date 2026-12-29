@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release 标签名（如 v1.0.0），不存在会自动创建'
+        description: 'Release 标签名（如 v1.0.1），不存在会自动创建'
         required: true
-        default: 'v1.0.0'
+        default: 'v1.0.1'
   push:
     tags:
       - 'v*'
@@ -34,6 +34,15 @@ jobs:
           node-version: 22
           cache: 'pnpm'
 
+      - name: 环境自检
+        shell: pwsh
+        run: |
+          Write-Host "node: $(node -v)"
+          Write-Host "pnpm: $(pnpm -v)"
+          if (-not (Test-Path "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe")) {
+            throw "缺少 csc.exe，无法编译图形外壳"
+          }
+
       - name: 安装依赖
         run: pnpm install
 
@@ -49,7 +58,8 @@ jobs:
           $exe = Get-ChildItem releases/QQ-Farm-Bot.exe | Select-Object -First 1
           $sum = Get-ChildItem releases/SHA256SUMS-*.txt | Select-Object -First 1
           $actual = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower()
-          $recorded = ((Get-Content $sum.FullName) -split '\s+').ToLower()
+          $line = Get-Content $sum.FullName -TotalCount 1
+          $recorded = ($line -split '\s+')[0].ToLower()
           if ($actual -ne $recorded) { throw "SHA256 不一致，终止发布" }
           Write-Host "SHA256 校验通过"
 
@@ -63,14 +73,14 @@ jobs:
       - name: 发布到 Releases
         shell: pwsh
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           $exe = (Get-ChildItem releases/QQ-Farm-Bot.exe | Select-Object -First 1).FullName
           $sum = (Get-ChildItem releases/SHA256SUMS-*.txt | Select-Object -First 1).FullName
-          if (gh release view $env:TAG 2>$null) {
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
             gh release upload $env:TAG $exe $sum --clobber
           } else {
-            gh release create $env:TAG $exe $sum `
-              --title "QQ Farm Bot $env:TAG" `
-              --notes "Windows 单文件图形版，由 GitHub Actions 自动构建。"
+            gh release create $env:TAG $exe $sum --title "QQ Farm Bot $env:TAG" --notes "Windows 单文件图形版，由 GitHub Actions 自动构建。"
           }
