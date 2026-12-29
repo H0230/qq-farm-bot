@@ -63,7 +63,7 @@ jobs:
           if ($actual -ne $recorded) { throw "SHA256 不一致，终止发布" }
           Write-Host "SHA256 校验通过"
 
-      - name: 上传工作流工件（保留 30 天）
+      - name: 上传工作流工件（保留30 天）
         uses: actions/upload-artifact@v4
         with:
           name: QQ-Farm-Bot-windows
